@@ -1,88 +1,99 @@
-use serde::{Deserialize, Serialize};
+use core::borrow;
 use serde_json::json;
-use std::io::{BufRead, stdin};
+use std::io::BufRead;
+use std::io::stdin;
 
+use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Debug)]
 struct Message {
     src: String,
-    #[serde(default)]
     dest: String,
     body: Body,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
-#[serde(tag = "type")]
+#[serde(tag = "type", rename_all = "snake_case")]
 enum Body {
-    #[serde(rename = "init")]
     Init {
         msg_id: u64,
         node_id: String,
         node_ids: Vec<String>,
     },
-    #[serde(rename = "echo")]
-    Echo { msg_id: u64, echo: String },
+    Echo {
+        msg_id: u64,
+        echo: String,
+    },
+    InitOk {
+        in_reply_to: u64,
+    },
+    Error {
+        in_reply_to: u64,
+        code: u64,
+        text: String,
+    },
 }
+// in_reply_to -> message id which caused this error
 
 fn main() {
-    let stdin = stdin().lock();
-    let mut msg_id = 0u64;
-    let mut node_id: Option<String> = None;
+    // To be included as source for all messages that this node sends
+    let mut this_node_id: Option<String> = None;
+    let mut msg_id = 0;
 
+    let mut get_msg_id = || {
+        msg_id += 1;
+        msg_id
+    };
+    let stdin = stdin().lock();
     for line in stdin.lines() {
         let line = match line {
             Ok(line) => line,
             Err(e) => {
-                eprintln!("{}", e);
+                eprintln!("{:?}", e);
                 continue;
             }
         };
 
-        let mut next_msg_id = || {
-            msg_id += 1;
-            msg_id
-        };
-
-        let Message { src, body, .. } = match serde_json::from_str(&line) {
-            Ok(message) => message,
+        let message: Message = match serde_json::from_str(&line) {
+            Ok(n) => n,
             Err(e) => {
-                eprintln!("{}", e);
+                eprintln!("{:?}", e);
                 continue;
             }
         };
 
-        match body {
+        match message.body {
             Body::Init {
-                msg_id: request_id,
-                node_id: id,
-                node_ids: _,
+                msg_id,
+                node_id,
+                node_ids,
             } => {
-                node_id = Some(id.clone());
+                this_node_id = Some(node_id);
                 let reply = json!({
-                    "src": id,
-                    "dest": src,
+                    "src": this_node_id.as_ref().unwrap().clone(),
+                    "dest": message.src.clone(),
                     "body": {
-                        "type": "init_ok",
-                        "in_reply_to": request_id,
-                        "msg_id": next_msg_id(),
+                        "msg_id": get_msg_id(),
+                        "in_reply_to": msg_id,
+                        "type": "init_ok".to_string(),
                     }
                 });
                 println!("{}", reply);
             }
-            Body::Echo {
-                msg_id: request_id,
-                echo,
-            } => {
+            Body::Echo { msg_id, echo } => {
                 let reply = json!({
-                    "src": node_id.as_ref(),
-                    "dest": src,
+                    "src": &this_node_id.as_ref().unwrap().clone(),
+                    "dest": message.src.clone(),
                     "body": {
+                        "msg_id": get_msg_id(),
                         "type": "echo_ok",
-                        "in_reply_to": request_id,
-                        "msg_id": next_msg_id(),
-                        "echo": echo,
+                        "in_reply_to": msg_id,
+                        "echo": echo.clone(),
                     }
                 });
                 println!("{}", reply);
+            }
+            _ => {
+                eprintln!("Unexpected message structure");
             }
         }
     }
