@@ -1,8 +1,7 @@
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 use std::io::BufRead;
 use std::io::stdin;
 
-use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 struct Node {
     node_id: Option<String>,
@@ -42,31 +41,32 @@ impl Node {
                 node_ids: _,
             } => {
                 self.node_id = Some(node_id);
-                let body = Reply::InitOk {
-                    msg_id: self.get_next_id(),
-                    in_reply_to: msg_id,
+                let response = Response {
+                    src: self.node_id.clone().unwrap(),
+                    dest: message.src.clone(),
+                    body: Reply {
+                        msg_id: self.get_next_id(),
+                        in_reply_to: msg_id,
+                        kind: ReplyKind::InitOk,
+                    },
                 };
-                let reply = json!({
-                        "src": self.node_id.as_ref().clone(),
-                        "dest": message.src.clone(),
-                        "body":body
-                });
 
-                Some(reply)
+                let value = serde_json::to_value(response).unwrap();
+                Some(value)
             }
             Body::Echo { msg_id, echo } => {
-                let body = Reply::EchoOk {
-                    msg_id: self.get_next_id(),
-                    in_reply_to: msg_id,
-                    echo: echo.clone(),
+                let response = Response {
+                    src: self.node_id.clone().unwrap(),
+                    dest: message.src.clone(),
+                    body: Reply {
+                        msg_id: self.get_next_id(),
+                        in_reply_to: msg_id,
+                        kind: ReplyKind::EchoOk { echo },
+                    },
                 };
-                let reply = json!({
-                    "src": self.node_id.as_ref().clone(),
-                    "dest": message.src.clone(),
-                    "body": body
-                });
 
-                Some(reply)
+                let value = serde_json::to_value(response).unwrap();
+                Some(value)
             }
         }
     }
@@ -79,8 +79,8 @@ struct Message {
     body: Body,
 }
 
-#[derive(Serialize, Deserialize, Debug)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[derive(Deserialize, Debug, Serialize)]
+#[serde(rename_all = "snake_case", tag = "type")]
 enum Body {
     Init {
         msg_id: u64,
@@ -92,26 +92,28 @@ enum Body {
         echo: String,
     },
 }
-// in_reply_to -> message id which caused this error
-#[derive(Serialize, Debug)]
-#[serde(rename_all = "snake_case", tag = "type")]
-enum Reply {
-    InitOk {
-        msg_id: u64,
-        in_reply_to: u64,
-    },
-    EchoOk {
-        msg_id: u64,
-        in_reply_to: u64,
-        echo: String,
-    },
-    Error {
-        msg_id: u64,
-        in_reply_to: u64,
-        code: u64,
-        text: String,
-    },
+#[derive(Serialize, Deserialize, Debug)]
+struct Response {
+    src: String,
+    dest: String,
+    body: Reply,
 }
+#[derive(Serialize, Deserialize, Debug)]
+struct Reply {
+    msg_id: u64,
+    in_reply_to: u64,
+    #[serde(flatten)]
+    kind: ReplyKind,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum ReplyKind {
+    InitOk,
+    EchoOk { echo: String },
+    Error { code: u64, text: String },
+}
+
 fn main() {
     let mut node = Node::new();
 
