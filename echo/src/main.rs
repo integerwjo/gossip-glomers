@@ -72,14 +72,14 @@ impl Node {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
 struct Message {
     src: String,
     dest: String,
     body: Body,
 }
 
-#[derive(Deserialize, Debug, Serialize)]
+#[derive(Deserialize, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case", tag = "type")]
 enum Body {
     Init {
@@ -185,5 +185,14 @@ mod tests {
         assert_eq!(output["dest"], "c1");
         assert_eq!(output["body"]["type"], "init_ok");
         assert_eq!(output["body"]["in_reply_to"], serde_json::json!(1));
+    }
+
+    #[test]
+    fn test_handle_line_function() {
+        let mut node = Node {
+            node_id: Some("n1".to_string()),
+            next_msg_id: 0,
+        };
+        let input = r#"{"src": "c1", "dest": "n1", "body": {"type": "init", "msg_id": 1, "node_id": "n1", "node_ids": []}}"#;
     }
 }
