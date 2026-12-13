@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::io::{BufRead, stdin};
+use uuid::Uuid;
 
 struct Node {
     node_id: String,
@@ -45,7 +46,7 @@ impl Node {
                     "dest": msg.src.clone(),
                     "body": {
                         "type": "generate_ok".to_string(),
-                        "id": format!("{}-{}", self.get_id(), self.node_id.clone()),
+                        "id": Uuid::new_v4().to_string(),
                         "in_reply_to": msg_id,
                     }
                 });
